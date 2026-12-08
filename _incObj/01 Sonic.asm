@@ -1485,27 +1485,24 @@ Sonic_JumpAngle:
 ; ---------------------------------------------------------------------------
 
 Sonic_Floor:
-		move.w	obVelX(a0),d1				; get current horizontal speed
-		move.w	obVelY(a0),d2				; get current vertical speed
-		jsr	(CalcAngle).l				; calculate arctan based on Sonic's current fall direction
-	if UnusedOptimization
-		subi.b	#$20,d0					; rotate 45 degrees counterclockwise
-		andi.b	#$C0,d0					; snap to nearest multiple of 90 degrees
-	else
-		move.b	d0,(v_unused3).w			; (unused) store basic angle
-		subi.b	#$20,d0					; rotate 45 degrees counterclockwise
-		move.b	d0,(v_unused4).w			; (unused) store -45 degrees angle
-		andi.b	#$C0,d0					; snap to nearest multiple of 90 degrees
-		move.b	d0,(v_unused5).w			; (unused) store snapped angle
-	endif
+		move.w	obVelX(a0),d0				; get X speed
+		move.w	obVelY(a0),d1				; get Y speed
+		bpl.s	SonAirCol_PosY				; if it's positive, branch
+		cmp.w	d0,d1					; are we moving towards the left?
+		bgt.w	Sonic_FloorLeft				; if so, branch
+		neg.w	d0					; negate for right cheeck
+		cmp.w	d0,d1					; are we moving towards the right?
+		bge.w	Sonic_FloorRight			; if so, branch
+		bra.w	Sonic_FloorUp				; we are moving upwards
+; ===========================================================================
 
-		cmpi.b	#$40,d0					; is main movement direction to the left?
-		beq.w	Sonic_FloorLeft				; if yes, branch
-		cmpi.b	#$80,d0					; is main movement direction upward?
-		beq.w	Sonic_FloorUp				; if yes, branch
-		cmpi.b	#$C0,d0					; is main movement direction to the right?
-		beq.w	Sonic_FloorRight			; if yes, branch
-		; otherwise, d0 is $00 (fall-through...)
+SonAirCol_PosY:
+		cmp.w	d0,d1					; are we moving towards the right?
+		blt.w	Sonic_FloorRight			; if so, branch
+		neg.w	d0					; negate for left check
+		cmp.w	d0,d1					; are we moving towards the left?
+		ble.w	Sonic_FloorLeft				; if so, branch
+		; otherwise, we know we're falling down (fall-through...)
 
 ; ---------------------------------------------------------------------------
 ; When Sonic is in-air with his main momentum being downward
