@@ -17,11 +17,11 @@ Revision = 1
 ; 	| If 2, build the hacked version from Sonic Mega Collection, dubbed REVXB,
 ;	|       which (sloppily) fixes the infamous "spike bug" -- not recommended
 
-FixBugs = 0
+FixBugs = 1
 ;	| If 1, enables various bugfixes across the game and sound driver
 ;	|       (see also the "_Fixed Binary Files" folder, and FixMusicAndSFXDataBugs)
 
-CheatsEnabled = 0
+CheatsEnabled = 1
 ;	| If 1, all in-game cheats (Level Select, Debug Mode, Slow-Motion, Japanese Credits)
 ;	|       will be enabled by default, without requiring any title screen button inputs
 
@@ -70,6 +70,21 @@ ZoneCount = 6
 SonicMappingsVer = 1
 SonicDplcVer = 1
 	include	"_maps/_MapMacros.asm"
+
+
+; ===========================================================================
+; Glitch Additions
+
+; MD Debugger and Error Handler macros
+	include	"Debugger.asm"
+
+
+;__DEBUG__: equ "DEB"
+; 	| Comment this in to enable extra debugging tools ("KDebug" and "assert").
+; 	| If commented out, extra tools are disabled to avoid performance penalties.
+
+; ===========================================================================
+
 
 ; ===========================================================================
 ; start of ROM
@@ -417,7 +432,7 @@ GameInit:
 		move.w	#(v_crossresetram-v_ram_start_def)/4-1,d6 ; write to all of RAM except cross-reset RAM ($0000-$FDFF)
 .clearRAM:	move.l	d7,(a6)+				; clear RAM
 		dbf	d6,.clearRAM				; loop until done
-
+		jsr	(InitDMAQueue).l
 		bsr.w	VDPSetupGame				; initialize (proper) VDP registers
 		bsr.w	DACDriverLoad				; initialize Z80 DAC driver
 		bsr.w	JoypadInit				; initialize controller ports
@@ -549,6 +564,52 @@ VDPSetupArray_End:
 
 
 ; ===========================================================================
+; DMAQueue
+	include	"_inc/DMA-Queue.asm"
+
+
+; ---------------------------------------------------------------------------
+; Load a Dynamic Pattern Load Cues request into the DMA queue.
+; ---------------------------------------------------------------------------
+; Input:
+;	d0.b = frame number
+;	d4.w = starting target VRAM tile address
+;	d6.l = pointer to uncompressed art
+;	a2   = pointer to DPLC table
+; ---------------------------------------------------------------------------
+
+LoadDynPLC:
+		andi.w	#$FF,d0					; mask out anything except the input frame
+		add.w	d0,d0					; double ID (for word-based indexing)
+		adda.w	(a2,d0.w),a2				; find current DPLC entry
+		moveq	#0,d5					; clear d5
+		move.b	(a2)+,d5				; get number of tasks in this DPLC entry
+		subq.w	#1,d5					; subtract 1 from number of tasks (will be the loop count)
+		bmi.w	.end					; if it underflowed, this is an empty entry, nothing to do
+		
+	.loop:
+		move.b	(a2)+,d3				; get first byte of DPLC task
+		move.b	d3,-(sp)				; move it to stack (bytes shift sp by 2)
+		moveq	#0,d1					; clear d1
+		move.w	(sp)+,d1				; move it from stack to upper byte of d1
+		move.b	(a2)+,d1				; get second byte of DPLC task
+		andi.w	#$F0,d3					; only look at upper nybble of first byte
+		addi.w	#$10,d3					; add 1 to that nybble
+		andi.w	#$FFF,d1				; mask out that nybble in the other part
+		lsl.l	#5,d1					; multiply by $20 (tile_size)
+		add.l	d6,d1					; add art location
+		move.w	d4,d2					; set target VRAM location
+		add.w	d3,d4					; advance VRAM pointer
+		add.w	d3,d4					; (twice, for word-based tiles)
+		bsr.w	QueueDMATransfer			; load DMA request into queue (also known as "DMA_68KtoVRAM")
+		dbf	d5,.loop				; repeat for number of entries
+		
+	.end:
+		rts						; return
+; End of function LoadDynPLC
+; ===========================================================================
+
+; ===========================================================================
 ; ---------------------------------------------------------------------------
 ; Subroutine to clear the screen (plane mappings, sprites, and scroll data)
 ; ---------------------------------------------------------------------------
@@ -575,7 +636,7 @@ ClearScreen:
 		clearRAM v_spritetablebuffer,v_spritetablebuffer_end+4 ; clear sprite table buffer
 		clearRAM v_hscrolltablebuffer,v_hscrolltablebuffer_end_padded+4 ; clear H-Scroll table buffer
 	endif
-
+		ResetDMAQueue
 		rts						; return
 ; End of function ClearScreen
 
@@ -4143,6 +4204,21 @@ SoundDriver:	include "s1.sounddriver.asm"
 		even
 
 ; ---------------------------------------------------------------------------
+
+; =============================================================
+; --------------------------------------------------------------
+; Debugging modules
+; --------------------------------------------------------------
+
+	include	"ErrorHandler.asm"
+
+; --------------------------------------------------------------
+; WARNING!
+;	DO NOT put any data from now on! DO NOT use ROM padding!
+;	Symbol data should be appended here after ROM is compiled
+;	by ConvSym utility, otherwise debugger modules won't be able
+;	to resolve symbol names.
+; --------------------------------------------------------------
 
 ; end of 'ROM'
 EndOfRom:
