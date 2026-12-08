@@ -14,6 +14,7 @@ Map_HUD_internal:	mappingsTable
 
 	spritePiece	0, -$70, 4, 2, $10, 0, 0, 0, 1		; "TIME"
 	spritePiece	$28, -$70, 4, 2, $28, 0, 0, 0, 1	; time counter
+	spritePiece	$48, -$70, 3, 2, MapOff_HUDCentis, 0, 0, 0, 1	; centiseconds
 
 	spritePiece	0, -$60, 4, 2, 8, 0, 0, 0, 1		; "RING"
 	spritePiece	$20, -$60, 1, 2, 0, 0, 0, 0, 1		; "S"
@@ -31,6 +32,7 @@ Map_HUD_internal:	mappingsTable
 
 	spritePiece	0, -$70, 4, 2, $10, 0, 0, 0, 1		; "TIME"
 	spritePiece	$28, -$70, 4, 2, $28, 0, 0, 0, 1	; time counter
+	spritePiece	$48, -$70, 3, 2, MapOff_HUDCentis, 0, 0, 0, 1	; centiseconds
 
 	spritePiece	0, -$60, 4, 2, 8, 0, 0, 1, 1		; (red) "RING"
 	spritePiece	$20, -$60, 1, 2, 0, 0, 0, 1, 1		; (red) "S"
@@ -48,6 +50,7 @@ Map_HUD_internal:	mappingsTable
 
 	spritePiece	0, -$70, 4, 2, $10, 0, 0, 1, 1		; (red) "TIME"
 	spritePiece	$28, -$70, 4, 2, $28, 0, 0, 0, 1	; time counter
+	spritePiece	$48, -$70, 3, 2, MapOff_HUDCentis, 0, 0, 0, 1	; centiseconds
 
 	spritePiece	0, -$60, 4, 2, 8, 0, 0, 0, 1		; "RING"
 	spritePiece	$20, -$60, 1, 2, 0, 0, 0, 0, 1		; "S"
@@ -65,6 +68,7 @@ Map_HUD_internal:	mappingsTable
 
 	spritePiece	0, -$70, 4, 2, $10, 0, 0, 1, 1		; (red) "TIME"
 	spritePiece	$28, -$70, 4, 2, $28, 0, 0, 0, 1	; time counter
+	spritePiece	$48, -$70, 3, 2, MapOff_HUDCentis, 0, 0, 0, 1	; centiseconds
 
 	spritePiece	0, -$60, 4, 2, 8, 0, 0, 1, 1		; (red) "RING"
 	spritePiece	$20, -$60, 1, 2, 0, 0, 0, 1, 1		; (red) "S"

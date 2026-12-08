@@ -676,6 +676,8 @@ ArtTile_Animal_2:		equ $592
 ArtTile_Explosion:		equ $5A0
 ArtTile_Monitor:		equ $680
 ArtTile_HUD:			equ $6CA
+MapOff_HUDCentis:		equ -6
+ArtTile_HUDCentis:		equ ArtTile_HUD+MapOff_HUDCentis
 ArtTile_HUDScore:		equ ArtTile_HUD+$1A
 ArtTile_HUDScore_E:		equ ArtTile_HUDScore-2
 ArtTile_HUDTimeMins:		equ ArtTile_HUD+$28
