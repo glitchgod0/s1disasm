@@ -9,10 +9,6 @@ debug_startspeed: equ 15	; initial movement speed when first holding D-Pad
 DebugMode:
 		moveq	#0,d0					; clear d0
 		move.b	(v_debuguse).w,d0			; get debug mode state (0 if just launched, 2 if already active)
-		bsr.w	Hud_Base				; revert to normal HUD
-		move.b	#1,(f_ringcount).w			; revert Rings HUD
-		move.b	#1,(f_timecount).w			; revert Time HUD
-		move.b	#1,(f_scorecount).w			; revert Score HUD
 		move.w	Debug_Index(pc,d0.w),d1			; find relevant section in offset table
 		jmp	Debug_Index(pc,d1.w)			; jump to that label
 ; ===========================================================================
@@ -326,6 +322,10 @@ Debug_ExitDebugMode:
 
 		moveq	#0,d0					; prepare 0 value
 		move.w	d0,(v_debuguse).w			; deactivate debug mode
+		bsr.w	Hud_Base				; revert to normal HUD
+		move.b	#1,(f_ringcount).w			; revert Rings HUD
+		move.b	#1,(f_timecount).w			; revert Time HUD
+		move.b	#1,(f_scorecount).w			; revert Score HUD
 		move.l	#Map_Sonic,(v_player+obMap).w		; reset Sonic's mappings
 		move.w	#ArtTile_Sonic,(v_player+obGfx).w	; reset Sonic's art tile
 		move.b	d0,(v_player+obAnim).w			; reset Sonic's animation to walking
