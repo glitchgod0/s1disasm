@@ -123,6 +123,19 @@ Got_Wait:	; Routine 4, 8, $C
 Got_Bonus:	; Routine 6
 		bsr.w	DisplaySprite				; keep displaying card sprites
 		move.b	#1,(f_endactbonus).w			; set time/ring bonus HUD update flag
+		moveq	#btnABC,d0		; is button A, B, or C...
+		and.b	(v_jpadhold1).w,d0	; ...held?
+		beq.s	.normal			; if not, tick down score tally normally
+
+		add.w	(v_timebonus).w,d0	; add entire remaining time bonus to d0
+		add.w	(v_ringbonus).w,d0	; add entire remaining ring bonus to d0
+		clr.w	(v_timebonus).w		; clear remaining time bonus
+		clr.w	(v_ringbonus).w		; clear remaining ring bonus
+		jsr	(AddPoints).l		; add up the points stored in d0
+		moveq	#0,d0			; set remaining bonus to 0 so that Got_AddBonus gets skipped
+		bra.s	.checkFinished		; skip regular logic
+
+	.normal:
 		moveq	#0,d0					; set ticked-down bonus points to 0 by default
 
 	.timeBonus:
@@ -304,19 +317,19 @@ Got_ItemData:
 
 		; Score tally
 		dc.w $520, $120
-		dc.w $EC
+		dc.w $126
 		dc.b 2
 		dc.b 2
 
 		; Time Bonus tally
 		dc.w $540, $120
-		dc.w $FC
+		dc.w $F6
 		dc.b 2
 		dc.b 3
 
 		; Ring Bonus tally
 		dc.w $560, $120
-		dc.w $10C
+		dc.w $106
 		dc.b 2
 		dc.b 4
 
