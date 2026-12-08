@@ -9,6 +9,10 @@ debug_startspeed: equ 15	; initial movement speed when first holding D-Pad
 DebugMode:
 		moveq	#0,d0					; clear d0
 		move.b	(v_debuguse).w,d0			; get debug mode state (0 if just launched, 2 if already active)
+		bsr.w	Hud_Base				; revert to normal HUD
+		move.b	#1,(f_ringcount).w			; revert Rings HUD
+		move.b	#1,(f_timecount).w			; revert Time HUD
+		move.b	#1,(f_scorecount).w			; revert Score HUD
 		move.w	Debug_Index(pc,d0.w),d1			; find relevant section in offset table
 		jmp	Debug_Index(pc,d1.w)			; jump to that label
 ; ===========================================================================
@@ -392,16 +396,30 @@ __LABEL__:	label	*
 		dc.w	((__LABEL___end)-(__LABEL__)-2)/8
 		endm
 
+dbugcommon:	macro
+		;	mappings	object			subtype	frame	VRAM setting
+		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
+		dbug	Map_Monitor,	id_Monitor,		6,	8,	ArtTile_Monitor	; Rings
+		dbug	Map_Monitor,	id_Monitor,		4,	6,	ArtTile_Monitor	; Shield
+		dbug	Map_Monitor,	id_Monitor,		3,	5,	ArtTile_Monitor	; Speed Shoes
+		dbug	Map_Monitor,	id_Monitor,		5,	7,	ArtTile_Monitor	; Invincibility
+		dbug	Map_Monitor,	id_Monitor,		2,	4,	ArtTile_Monitor	; Extra Life
+		dbug	Map_Monitor,	id_Monitor,		1,	3,	ArtTile_Monitor	; Eggman (Unused)
+		dbug	Map_Monitor,	id_Monitor,		7,	9,	ArtTile_Monitor	; Super (Unused)
+		dbug	Map_Monitor,	id_Monitor,		8,	10,	ArtTile_Monitor	; Goggles (Unused)
+		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
+		dbug	Map_Spike,	id_Spikes,		0,	0,	ArtTile_Spikes
+		dbug	Map_Pri_internal, id_Prison,		1,	0,	ArtTile_Prison_Capsule
+	endm
+
 ; ---------------------------------------------------------------------------
 
 .GHZ:		dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
-		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
-		dbug	Map_Monitor,	id_Monitor,		0,	0,	ArtTile_Monitor
+		dbugcommon
 		dbug	Map_Crab,	id_Crabmeat,		0,	0,	ArtTile_Crabmeat
 		dbug	Map_Buzz,	id_BuzzBomber,		0,	0,	ArtTile_Buzz_Bomber
 		dbug	Map_Chop,	id_Chopper,		0,	0,	ArtTile_Chopper
-		dbug	Map_Spike,	id_Spikes,		0,	0,	ArtTile_Spikes
 		dbug	Map_Plat_GHZ,	id_BasicPlatform,	0,	0,	ArtTile_Level|Tile_Pal3
 		dbug	Map_PRock,	id_PurpleRock,		0,	0,	ArtTile_GHZ_Purple_Rock|Tile_Pal4
 		dbug	Map_Moto,	id_MotoBug,		0,	0,	ArtTile_Moto_Bug
@@ -411,7 +429,6 @@ __LABEL__:	label	*
 	if UnusedOptimization=0
 		dbug	Map_GBall,	id_RollingBall,		0,	0,	ArtTile_GHZ_Giant_Ball|Tile_Pal3
 	endif
-		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
 		dbug	Map_GRing,	id_GiantRing,		0,	0,	ArtTile_Giant_Ring|Tile_Pal2
 		dbug	Map_Bonus,	id_HiddenBonus,		1,	1,	ArtTile_Hidden_Points|Tile_Prio
 .GHZ_end:
@@ -420,8 +437,7 @@ __LABEL__:	label	*
 
 .LZ:		dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
-		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
-		dbug	Map_Monitor,	id_Monitor,		0,	0,	ArtTile_Monitor
+		dbugcommon
 		dbug	Map_Spring,	id_Springs,		0,	0,	ArtTile_Spring_Horizontal
 		dbug	Map_Jaws,	id_Jaws,		8,	0,	ArtTile_Jaws|Tile_Pal2
 		dbug	Map_Burro,	id_Burrobot,		0,	2,	ArtTile_Burrobot|Tile_Prio
@@ -429,7 +445,6 @@ __LABEL__:	label	*
 		dbug	Map_Harp,	id_Harpoon,		2,	3,	ArtTile_LZ_Harpoon
 		dbug	Map_Push,	id_PushBlock,		0,	0,	ArtTile_LZ_Push_Block|Tile_Pal3
 		dbug	Map_But,	id_Button,		0,	0,	ArtTile_Button_Main
-		dbug	Map_Spike,	id_Spikes,		0,	0,	ArtTile_Spikes
 		dbug	Map_MBlockLZ,	id_MovingBlock,		4,	0,	ArtTile_LZ_Moving_Block|Tile_Pal3
 		dbug	Map_LBlock,	id_LabyrinthBlock,	1,	0,	ArtTile_LZ_Blocks|Tile_Pal3
 		dbug	Map_LBlock,	id_LabyrinthBlock,	$13,	1,	ArtTile_LZ_Blocks|Tile_Pal3
@@ -449,17 +464,14 @@ __LABEL__:	label	*
 		dbug	Map_WFall,	id_Waterfall,		9,	9,	ArtTile_LZ_Splash|Tile_Pal3|Tile_Prio
 		dbug	Map_Pole,	id_Pole,		0,	0,	ArtTile_LZ_Pole|Tile_Pal3
 		dbug	Map_Flap,	id_FlapDoor,		2,	0,	ArtTile_LZ_Flapping_Door|Tile_Pal3
-		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
 .LZ_end:
 
 ; ---------------------------------------------------------------------------
 
 .MZ:		dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
-		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
-		dbug	Map_Monitor,	id_Monitor,		0,	0,	ArtTile_Monitor
+		dbugcommon
 		dbug	Map_Buzz,	id_BuzzBomber,		0,	0,	ArtTile_Buzz_Bomber
-		dbug	Map_Spike,	id_Spikes,		0,	0,	ArtTile_Spikes
 		dbug	Map_Spring,	id_Springs,		0,	0,	ArtTile_Spring_Horizontal
 		dbug	Map_Fire,	id_LavaMaker,		0,	0,	ArtTile_MZ_Fireball
 		dbug	Map_Brick,	id_MarbleBrick,		0,	0,	ArtTile_Level|Tile_Pal3
@@ -479,15 +491,13 @@ __LABEL__:	label	*
 		dbug	Map_LTag,	id_LavaTag,		0,	0,	ArtTile_Monitor|Tile_Prio
 		dbug	Map_Bas,	id_Basaran,		0,	0,	ArtTile_Basaran
 		dbug	Map_Cat,	id_Caterkiller,		0,	0,	ArtTile_MZ_SYZ_Caterkiller|Tile_Pal2
-		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
 .MZ_end:
 
 ; ---------------------------------------------------------------------------
 
 .SLZ:		dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
-		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
-		dbug	Map_Monitor,	id_Monitor,		0,	0,	ArtTile_Monitor
+		dbugcommon
 		dbug	Map_Elev,	id_Elevator,		0,	0,	ArtTile_Level|Tile_Pal3
 		dbug	Map_CFlo,	id_CollapseFloor,	0,	2,	ArtTile_SLZ_Collapsing_Floor|Tile_Pal3
 		dbug	Map_Plat_SLZ,	id_BasicPlatform,	0,	0,	ArtTile_Level|Tile_Pal3
@@ -500,16 +510,13 @@ __LABEL__:	label	*
 		dbug	Map_Scen,	id_Scenery,		0,	0,	ArtTile_SLZ_Fireball_Launcher|Tile_Pal3
 		dbug	Map_Bomb,	id_Bomb,		0,	0,	ArtTile_Bomb
 		dbug	Map_Orb,	id_Orbinaut,		0,	0,	ArtTile_SLZ_Orbinaut|Tile_Pal2
-		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
 .SLZ_end:
 
 ; ---------------------------------------------------------------------------
 
 .SYZ:		dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
-		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
-		dbug	Map_Monitor,	id_Monitor,		0,	0,	ArtTile_Monitor
-		dbug	Map_Spike,	id_Spikes,		0,	0,	ArtTile_Spikes
+		dbugcommon
 		dbug	Map_Spring,	id_Springs,		0,	0,	ArtTile_Spring_Horizontal
 		dbug	Map_Roll,	id_Roller,		0,	0,	ArtTile_Roller
 		dbug	Map_Light,	id_SpinningLight,	0,	0,	ArtTile_Level
@@ -521,14 +528,12 @@ __LABEL__:	label	*
 		dbug	Map_FBlock,	id_FloatingBlock,	0,	0,	ArtTile_Level|Tile_Pal3
 		dbug	Map_But,	id_Button,		0,	0,	ArtTile_Button_Main
 		dbug	Map_Cat,	id_Caterkiller,		0,	0,	ArtTile_MZ_SYZ_Caterkiller|Tile_Pal2
-		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
 .SYZ_end:
 ; ---------------------------------------------------------------------------
 
 .SBZ:		dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
-		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
-		dbug	Map_Monitor,	id_Monitor,		0,	0,	ArtTile_Monitor
+		dbugcommon
 		dbug	Map_Bomb,	id_Bomb,		0,	0,	ArtTile_Bomb
 		dbug	Map_Orb,	id_Orbinaut,		0,	0,	ArtTile_SBZ_Orbinaut
 		dbug	Map_Cat,	id_Caterkiller,		0,	0,	ArtTile_SBZ_Caterkiller|Tile_Pal2
@@ -555,7 +560,6 @@ __LABEL__:	label	*
 		dbug	Map_Gird,	id_Girder,		0,	0,	ArtTile_SBZ_Girder|Tile_Pal3
 		dbug	Map_Invis,	id_Invisibarrier,	$11,	0,	ArtTile_Monitor|Tile_Prio
 		dbug	Map_Hog,	id_BallHog,		4,	0,	ArtTile_Ball_Hog|Tile_Pal2
-		dbug	Map_Lamp,	id_Lamppost,		1,	0,	ArtTile_Lamppost
 .SBZ_end:
 
 ; ---------------------------------------------------------------------------
@@ -563,6 +567,7 @@ __LABEL__:	label	*
 ; This list is used by both the Ending Sequence and the Special Stages
 .EndingSS:	dbugheader
 		;	mappings	object			subtype	frame	VRAM setting
+		dbugcommon
 	if Revision=0
 		dbug 	Map_Ring,	id_Rings,		0,	0,	ArtTile_Ring|Tile_Pal2
 		dbug	Map_Bump,	id_Bumper,		0,	0,	ArtTile_SYZ_Bumper
