@@ -14,9 +14,7 @@ ramaddr function x,(-(x&$80000000)<<1)|x
 v_ram_start_def:
 v_ram_start:		equ	v_ram_start_def&$FFFFFF		; 24-bit addressing
 
-v_256x256_def:		ds.b	chunk_size*$52			; 256x256 tile mappings ($52 chunks)
-v_256x256:		equ	v_256x256_def&$FFFFFF		; 24-bit addressing
-v_256x256_end:
+			ds.b	$52*$200			; unused (previously 256x256 chunk mappings)
 
 v_lvllayout:		ds.b	layout_row*8			; level layouts (FG/BG rows interlaced, 8 rows and $400 total)
 v_lvllayout_fg:		equ	v_lvllayout			; start address of foreground's first row
@@ -298,7 +296,7 @@ v_scroll_block_2_size:	ds.w	1				; unused
 v_scroll_block_3_size:	ds.w	1				; unused
 v_scroll_block_4_size:	ds.w	1				; unused
 v_rom_blocks:		ds.l	1				; pointer for 16x16 blocks in ROM
-			ds.b	4		
+v_rom_chunks:		ds.l	1				; pointer for 256x256 chunks in ROM		
 v_levelvariables_end:
 
 v_spritetablebuffer:	ds.b	spritetable_entrysize*sprites_max ; sprite table (8*80=$280 bytes) (last $80 bytes are overwritten by v_palette_water_fading)

@@ -754,7 +754,7 @@ GetBlockData_2:
 
 		; Get chunk from level layout
 		add.w	d3,d0					; fuse Y and X together (d0 = layout position of chunk)
-		moveq	#$FFFFFFFF,d3				; prepare RAM address ($FFFF???? for layout)
+		moveq	#0,d3			; changed from -1 to 0
 		move.b	(a4,d0.w),d3				; load correct chunk ID from layout
 		beq.s	.return					; if the chunk is 0, branch (chunk 0 is empty, no drawing necessary)
 
@@ -773,6 +773,7 @@ GetBlockData_2:
 		; Get block metadata from chunk
 		add.w	d4,d3					; add block's Y position to the chunk address in d3
 		add.w	d5,d3					; add block's X position to the chunk address in d3
+		add.l	(v_rom_chunks).w,d3			; add ROM Blk256 pointer to offset
 		movea.l	d3,a0					; copy chunk/block address to a0
 		move.w	(a0),d3					; load block ID from chunk
 

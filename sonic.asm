@@ -897,9 +897,7 @@ Tit_LoadText:
 
 		move.l	#Blk16_GHZ,(v_rom_blocks).w		; set Blk16 pointer to use GHZ blocks
 
-		lea	(Blk256_GHZ).l,a0			; load GHZ 256x256 mappings
-		lea	(v_256x256).l,a1			; set target buffer for chunks mappings
-		bsr.w	KosDec					; decompress Kosinski-compressed chunks mappings to buffer
+		move.l	#Blk256_GHZ,(v_rom_chunks).w		; set Blk256 pointer to use GHZ blocks
 
 		bsr.w	LevelLayoutLoad				; load level layout for the background
 		bsr.w	PaletteFadeOut				; fade-out "SONIC TEAM PRESENTS" screen
@@ -3679,14 +3677,14 @@ Nem_GHZ_1st:	binclude	"artnem/8x8 - GHZ1.nem" ; GHZ primary patterns
 		even
 Nem_GHZ_2nd:	binclude	"artnem/8x8 - GHZ2.nem" ; GHZ secondary patterns
 		even
-Blk256_GHZ:	binclude	"map256/GHZ.kos"
+Blk256_GHZ:	binclude	"map256/GHZ.unc"
 		even
 
 Blk16_LZ:	binclude	"map16/LZ.unc"
 		even
 Nem_LZ:		binclude	"artnem/8x8 - LZ.nem" ; LZ primary patterns
 		even
-Blk256_LZ:	binclude	"map256/LZ.kos"
+Blk256_LZ:	binclude	"map256/LZ.unc"
 		even
 
 Blk16_MZ:	binclude	"map16/MZ.unc"
@@ -3695,10 +3693,10 @@ Nem_MZ:		binclude	"artnem/8x8 - MZ.nem" ; MZ primary patterns
 		even
 Blk256_MZ:
 	if Revision=0
-		binclude	"map256/MZ (REV00).kos"
+		binclude	"map256/MZ (REV00).unc"
 		even
 	else
-		binclude	"map256/MZ (REV01).kos"
+		binclude	"map256/MZ (REV01).unc"
 		even
 	endif
 
@@ -3706,14 +3704,14 @@ Blk16_SLZ:	binclude	"map16/SLZ.unc"
 		even
 Nem_SLZ:	binclude	"artnem/8x8 - SLZ.nem" ; SLZ primary patterns
 		even
-Blk256_SLZ:	binclude	"map256/SLZ.kos"
+Blk256_SLZ:	binclude	"map256/SLZ.unc"
 		even
 
 Blk16_SYZ:	binclude	"map16/SYZ.unc"
 		even
 Nem_SYZ:	binclude	"artnem/8x8 - SYZ.nem" ; SYZ primary patterns
 		even
-Blk256_SYZ:	binclude	"map256/SYZ.kos"
+Blk256_SYZ:	binclude	"map256/SYZ.unc"
 		even
 
 Blk16_SBZ:	binclude	"map16/SBZ.unc"
@@ -3722,10 +3720,10 @@ Nem_SBZ:	binclude	"artnem/8x8 - SBZ.nem" ; SBZ primary patterns
 		even
 Blk256_SBZ:
 	if Revision=0
-		binclude	"map256/SBZ (REV00).kos"
+		binclude	"map256/SBZ (REV00).unc"
 		even
 	else
-		binclude	"map256/SBZ (REV01).kos"
+		binclude	"map256/SBZ (REV01).unc"
 		even
 	endif
 

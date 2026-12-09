@@ -17,9 +17,7 @@ LevelDataLoad:
 		move.l	(a2)+,(v_rom_blocks).w			; set ROM Blk16 pointer
 
 	; --- 256x256 Chunk Mappings ---
-		movea.l	(a2)+,a0				; get 256x256 chunk data pointer from level header
-		lea	(v_256x256).l,a1			; set target RAM buffer for 256x256 mappings
-		bsr.w	KosDec					; decompress Kosinski-compressed chunk data to buffer
+		move.l	(a2)+,(v_rom_chunks).w			; load ROM Blk256 pointer
 
 	; --- Level Layout (FG/BG) ---
 		bsr.w	LevelLayoutLoad				; load FG and BG layout
