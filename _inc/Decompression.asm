@@ -1,464 +1,3 @@
-; ==============================================================================
-; ------------------------------------------------------------------------------
-; Nemesis decompression routine
-; ------------------------------------------------------------------------------
-; Optimized by vladikcomper
-; ------------------------------------------------------------------------------
-
-NemDec_RAM:
-		movem.l	d0-a1/a3-a6,-(sp)
-		lea	NemDec_WriteRowToRAM(pc),a3
-		bra.s	NemDec_Main
-
-; ------------------------------------------------------------------------------
-NemDec:
-		movem.l	d0-a1/a3-a6,-(sp)
-		lea	(vdp_data_port).l,a4	; load VDP Data Port     
-		lea	NemDec_WriteRowToVDP(pc),a3
-
-NemDec_Main:
-		lea	(v_ngfx_buffer).w,a1	; load Nemesis decompression buffer
-		move.w	(a0)+,d2		; get number of patterns
-		bpl.s	.skip			; are we in Mode 0?
-		lea	$A(a3),a3		; if not, use Mode 1
-	.skip:	lsl.w	#3,d2
-		movea.w	d2,a5
-		moveq	#7,d3
-		moveq	#0,d2
-		moveq	#0,d4
-		bsr.w	NemDec_BuildCodeTable
-		move.b	(a0)+,d5		; get first byte of compressed data
-		asl.w	#8,d5			; shift up by a byte
-		move.b	(a0)+,d5		; get second byte of compressed data
-		move.w	#$10,d6			; set initial shift value
-		bsr.s	NemDec2
-		movem.l	(sp)+,d0-a1/a3-a6
-		rts
-
-; ---------------------------------------------------------------------------
-; Part of the Nemesis decompressor, processes the actual compressed data
-; ---------------------------------------------------------------------------
-
-NemDec2:
-		move.w	d6,d7
-		subq.w	#8,d7			; get shift value
-		move.w	d5,d1
-		lsr.w	d7,d1			; shift so that high bit of the code is in bit position 7
-		cmpi.b	#%11111100,d1		; are the high 6 bits set?
-		bcc.s	NemDec_InlineData	; if they are, it signifies inline data
-		andi.w	#$FF,d1
-		add.w	d1,d1
-		sub.b	(a1,d1.w),d6		; ~~ subtract from shift value so that the next code is read next time around
-		cmpi.w	#9,d6			; does a new byte need to be read?
-		bcc.s	.skip			; if not, branch
-		addq.w	#8,d6
-		asl.w	#8,d5
-		move.b	(a0)+,d5		; read next byte
-	.skip:	move.b	1(a1,d1.w),d1
-		move.w	d1,d0
-		andi.w	#$F,d1			; get palette index for pixel
-		andi.w	#$F0,d0
-
-NemDec_GetRepeatCount:
-		lsr.w	#4,d0			; get repeat count
-
-NemDec_WritePixel:
-		lsl.l	#4,d4			; shift up by a nybble
-		or.b	d1,d4			; write pixel
-		dbf	d3,NemDec_WritePixelLoop; ~~
-		jmp	(a3)			; otherwise, write the row to its destination
-; ---------------------------------------------------------------------------
-
-NemDec3:
-NemPCD_NewRow:
-		moveq	#0,d4			; reset row
-		moveq	#7,d3			; reset nybble counter
-
-NemDec_WritePixelLoop:
-		dbf	d0,NemDec_WritePixel
-		bra.s	NemDec2
-; ---------------------------------------------------------------------------
-
-NemDec_InlineData:
-		subq.w	#6,d6			; 6 bits needed to signal inline data
-		cmpi.w	#9,d6
-		bcc.s	.skip
-		addq.w	#8,d6
-		asl.w	#8,d5
-		move.b	(a0)+,d5
-	.skip:	subq.w	#7,d6			; and 7 bits needed for the inline data itself
-		move.w	d5,d1
-		lsr.w	d6,d1			; shift so that low bit of the code is in bit position 0
-		move.w	d1,d0
-		andi.w	#$F,d1			; get palette index for pixel
-		andi.w	#$70,d0			; high nybble is repeat count for pixel
-		cmpi.w	#9,d6
-		bcc.s	NemDec_GetRepeatCount
-		addq.w	#8,d6
-		asl.w	#8,d5
-		move.b	(a0)+,d5
-		bra.s	NemDec_GetRepeatCount
-
-; ---------------------------------------------------------------------------
-; Subroutines to output decompressed entry
-; Selected depending on current decompression mode
-; ---------------------------------------------------------------------------
-
-NemDec_WriteRowToVDP:
-NemPCD_WriteRowToVDP:
-loc_1502:
-		move.l	d4,(a4)			; write 8-pixel row
-		subq.w	#1,a5
-		move.w	a5,d4			; have all the 8-pixel rows been written?
-		bne.s	NemDec3			; if not, branch
-		rts
-; ---------------------------------------------------------------------------
-
-NemDec_WriteRowToVDP_XOR:
-NemPCD_WriteRowToVDP_XOR:
-		eor.l	d4,d2			; XOR the previous row by the current row
-		move.l	d2,(a4)			; and write the result
-		subq.w	#1,a5
-		move.w	a5,d4
-		bne.s	NemDec3
-		rts
-; ---------------------------------------------------------------------------
-
-NemDec_WriteRowToRAM:
-NemPCD_WriteRowToRAM:
-		move.l	d4,(a4)+		; write 8-pixel row
-		subq.w	#1,a5
-		move.w	a5,d4			; have all the 8-pixel rows been written?
-		bne.s	NemDec3			; if not, branch
-		rts
-; ---------------------------------------------------------------------------
-
-NemDec_WriteRowToRAM_XOR:
-NemPCD_WriteRowToRAM_XOR:
-		eor.l	d4,d2			; XOR the previous row by the current row
-		move.l	d2,(a4)+		; and write the result
-		subq.w	#1,a5
-		move.w	a5,d4
-		bne.s	NemDec3
-		rts
-
-; ---------------------------------------------------------------------------
-; Part of the Nemesis decompressor, builds the code table (in RAM)
-; ---------------------------------------------------------------------------
-
-NemDec4:
-NemDec_BuildCodeTable:
-		move.b	(a0)+,d0		; read first byte
-
-.ChkEnd:
-		cmpi.b	#$FF,d0			; has the end of the code table description been reached?
-		bne.s	.NewPalIndex		; if not, branch
-		rts
-; ---------------------------------------------------------------------------
-
-.NewPalIndex:
-		move.w	d0,d7
-
-.ItemLoop:
-		move.b	(a0)+,d0		; read next byte
-		bmi.s	.ChkEnd			; ~~
-		move.b	d0,d1
-		andi.w	#$F,d7			; get palette index
-		andi.w	#$70,d1			; get repeat count for palette index
-		or.w	d1,d7			; combine the two
-		andi.w	#$F,d0			; get the length of the code in bits
-		move.b	d0,d1
-		lsl.w	#8,d1
-		or.w	d1,d7			; combine with palette index and repeat count to form code table entry
-		moveq	#8,d1
-		sub.w	d0,d1			; is the code 8 bits long?
-		bne.s	.ItemShortCode		; if not, a bit of extra processing is needed
-		move.b	(a0)+,d0		; get code
-		add.w	d0,d0			; each code gets a word-sized entry in the table
-		move.w	d7,(a1,d0.w)		; store the entry for the code
-		bra.s	.ItemLoop		; repeat
-; ---------------------------------------------------------------------------
-
-.ItemShortCode:
-		move.b	(a0)+,d0		; get code
-		lsl.w	d1,d0			; shift so that high bit is in bit position 7
-		add.w	d0,d0			; get index into code table
-		moveq	#1,d5
-		lsl.w	d1,d5
-		subq.w	#1,d5			; d5 = 2^d1 - 1
-		lea	(a1,d0.w),a6		; ~~
-
-.ItemShortCodeLoop:
-		move.w	d7,(a6)+		; ~~ store entry
-		dbf	d5,.ItemShortCodeLoop	; repeat for required number of entries
-		bra.s	.ItemLoop
-; ===========================================================================
-
-		
-; ===========================================================================
-; ---------------------------------------------------------------------------
-; Subroutine to add entries from a given Pattern Load Cue list ID to the
-; PLC decompression queue (decompressed later during VBlank)
-; ---------------------------------------------------------------------------
-; ARGUMENTS
-; d0 = index of PLC list
-; ---------------------------------------------------------------------------
-; NOTICE: This subroutine does not check for buffer overruns. The programmer
-;         (or hacker) is responsible for making sure that no more than
-;         16 load requests are copied into the buffer.
-;         _________DO NOT PUT MORE THAN 16 LOAD REQUESTS IN A LIST!__________
-;         (or if you change the size of Plc_Buffer, the limit becomes (Plc_Buffer_Only_End-Plc_Buffer)/plc_slot_size)
-; ---------------------------------------------------------------------------
-
-; LoadPLC:
-AddPLC:
-		movem.l	a1-a2,-(sp)				; store register data
-		lea	(ArtLoadCues).l,a1			; load PLC list address
-		add.w	d0,d0					; double for word-based indexing
-		move.w	(a1,d0.w),d0				; load correct relative add address
-		lea	(a1,d0.w),a1				; add and load actual address of list
-		lea	(v_plc_buffer).w,a2			; load PLC process list
-
-.findspace:
-		tst.l	(a2)					; is this slot taken?
-		beq.s	.copytoRAM				; if not, branch
-		addq.w	#plc_slot_size,a2			; advance to next slot
-		bra.s	.findspace				; recheck
-; ===========================================================================
-
-.copytoRAM:
-		move.w	(a1)+,d0				; load size of list
-		bmi.s	.return					; if there is no list, branch
-
-.loop:
-		move.l	(a1)+,(a2)+				; copy Nemesis art address
-		move.w	(a1)+,(a2)+				; copy VRAM location to dump to
-		dbf	d0,.loop				; repeat for all entries
-
-.return:
-		movem.l	(sp)+,a1-a2				; restore register data
-		rts						; return
-; End of function AddPLC
-
-; ===========================================================================
-; ---------------------------------------------------------------------------
-; Identical to AddPLC, but also stops the current PLC process, and loads
-; a brand new queue. (The same 16th entry warning as above applies!)
-; ---------------------------------------------------------------------------
-
-; LoadPLC2:
-NewPLC:
-		movem.l	a1-a2,-(sp)				; store register data
-		lea	(ArtLoadCues).l,a1			; load PLC list address
-		add.w	d0,d0					; double for word-based indexing
-		move.w	(a1,d0.w),d0				; load correct relative add address
-		lea	(a1,d0.w),a1				; add and load actual address of list
-		bsr.s	ClearPLC				; clear the current PLC entries first
-		lea	(v_plc_buffer).w,a2			; load PLC process list
-		move.w	(a1)+,d0				; load size of list
-		bmi.s	.return					; if there is no list, branch
-
-.loop:
-		move.l	(a1)+,(a2)+				; copy Nemesis art address
-		move.w	(a1)+,(a2)+				; copy VRAM location to dump to
-		dbf	d0,.loop				; repeat for all entries
-
-.return:
-		movem.l	(sp)+,a1-a2				; restore register data
-		rts						; return
-; End of function NewPLC
-
-; ===========================================================================
-; ---------------------------------------------------------------------------
-; Subroutine to clear the pattern load cues
-; Clear the pattern load queue ($FFF680 - $FFF700)
-; ---------------------------------------------------------------------------
-
-ClearPLC:
-		lea	(v_plc_buffer).w,a2			; load PLC process list
-		moveq	#(v_plc_buffer_end-v_plc_buffer)/4-1,d0	; set size of list
-
-.loop:
-		clr.l	(a2)+					; clear PLC process list
-		dbf	d0,.loop				; repeat until entire list is cleared
-		rts						; return
-; End of function ClearPLC
-
-; ===========================================================================
-; ---------------------------------------------------------------------------
-; Subroutine to	check the PLC buffer and begin decompression if it contains
-; anything. ProcessPLC handles the actual decompression during VBlank
-; ---------------------------------------------------------------------------
-
-RunPLC:
-		tst.l	(v_plc_buffer).w			; are there any PLC entries left to process?
-		beq.s	.return					; if not, branch
-		tst.w	(v_plc_patternsleft).w			; is a section counter already set (is art already being decompressed)?
-		bne.s	.return					; if so, branch
-
-		movea.l	(v_plc_buffer).w,a0			; load address of first entry's art
-		lea	(NemPCD_WriteRowToVDP).l,a3		; load address of dumping routine to use (VDP variant)
-		lea	(v_ngfx_buffer).w,a1			; load RLE huffman buffer
-		move.w	(a0)+,d2				; load number of sections to decompress (Each section is $20 bytes)
-		bpl.s	.skipXor				; if this data doesn't use XOR variant, branch
-		adda.w	#NemPCD_WriteRowToVDP_XOR-NemPCD_WriteRowToVDP,a3 ; advance to XOR variant
-; loc_160E:
-.skipXor:
-		andi.w	#$7FFF,d2				; clear XOR flag
-
-	if FixBugs=0
-		; Relocated to bugfix below
-		move.w	d2,(v_plc_patternsleft).w		; save section counter
-	endif
-		bsr.w	NemDec_BuildCodeTable			; decompress the huffman tree RLE table
-		move.b	(a0)+,d5				; load lookup field
-		asl.w	#8,d5					; ''
-		move.b	(a0)+,d5				; ''
-		moveq	#$10,d6					; prepare bit shift counter (shifting up to a word in size)
-		moveq	#0,d0					; clear d0
-		move.l	a0,(v_plc_buffer).w			; store current entry address
-		move.l	a3,(v_plc_ptrnemcode).w			; store dumping routine (XOR/Non-XOR)
-		move.l	d0,(v_plc_repeatcount).w		; clear RLE dump counter
-		move.l	d0,(v_plc_paletteindex).w		; clear RLE dump nybble
-		move.l	d0,(v_plc_previousrow).w		; clear previous XOR dump
-		move.l	d5,(v_plc_dataword).w			; store lookup field
-		move.l	d6,(v_plc_shiftvalue).w			; store bit shift counter
-	if FixBugs
-		; Fix a race condition with Pattern Load Cues
-		; https://info.sonicretro.org/SCHG_How-to:Fix_a_race_condition_with_Pattern_Load_Cues
-		move.w	d2,(v_plc_patternsleft).w		; save section counter
-	endif
-
-.return:
-		rts						; return
-; End of function RunPLC
-
-; ===========================================================================
-; ---------------------------------------------------------------------------
-; Subroutine to decompress and dump a specified number of Nemesis-compressed
-; PLC tiles from the PLC process list to VRAM. These are called from VBlank,
-; probably done to smooth out level loading because of how slow Nemesis is.
-; (Note: Process"D"PLC is an old misnomer!)
-; ---------------------------------------------------------------------------
-
-; sub_1642: ProcessDPLC_9Tiles:
-ProcessPLC_9Tiles:
-		tst.w	(v_plc_patternsleft).w			; is a section counter set (is art being decompressed)?
-		beq.w	ProcessPLC_Return			; if not, branch (nothing to decompress)
-
-		move.w	#9,(v_plc_framepatternsleft).w		; set tile counter to 9 (number of tiles to decompress in a frame)
-		moveq	#0,d0					; clear d0
-		move.w	(v_plc_buffer_dest).w,d0		; load VRAM address for this frame
-		addi.w	#9*tile_size,(v_plc_buffer_dest).w	; increase address for next frame
-		bra.s	ProcessPLC				; continue
-; ===========================================================================
-
-; sub_165E: ProcessDPLC2: ProcessPLC_3Tiles:
-ProcessPLC_3Tiles:
-		tst.w	(v_plc_patternsleft).w			; is a section counter set (is art being decompressed)?
-		beq.s	ProcessPLC_Return			; if not, branch (nothing to decompress)
-
-		move.w	#3,(v_plc_framepatternsleft).w		; set tile counter to 3 (number of tiles to decompress in a frame)
-		moveq	#0,d0					; clear d0
-		move.w	(v_plc_buffer_dest).w,d0		; load VRAM address for this frame
-		addi.w	#3*tile_size,(v_plc_buffer_dest).w	; increase address for next frame
-		; fall-through to ProcessPLC...
-; ---------------------------------------------------------------------------
-
-; loc_1676: ProcessPLC:
-ProcessPLC:
-		lea	(vdp_control_port).l,a4			; load VDP control port address
-		lsl.l	#2,d0					; get address MSB bits and send to LSB of long-word
-		lsr.w	#2,d0					; send rest back
-		ori.w	#$4000,d0				; set mode bits
-		swap	d0					; align for VDP port
-		move.l	d0,(a4)					; set VDP address/mode
-		subq.w	#4,a4					; move a4 down to VDP data port
-		movea.l	(v_plc_buffer).w,a0			; load current entry address
-		movea.l	(v_plc_ptrnemcode).w,a3			; load dumping routine to use (XOR/Non-XOR)
-		move.l	(v_plc_repeatcount).w,d0		; load RLE dump counter
-		move.l	(v_plc_paletteindex).w,d1		; load RLE dump nybble
-		move.l	(v_plc_previousrow).w,d2		; load previous XOR dump
-		move.l	(v_plc_dataword).w,d5			; load lookup field
-		move.l	(v_plc_shiftvalue).w,d6			; load bit shift counter
-		lea	(v_ngfx_buffer).w,a1			; load RLE huffman buffer
-
-; loc_16AA:
-.loop:
-		movea.w	#8,a5					; set size of data to decompress (20 bytes, 1 tile)
-		bsr.w	NemPCD_NewRow				; continue the decompression
-		subq.w	#1,(v_plc_patternsleft).w		; decrease section count by 1
-		beq.s	ProcessPLC_ShiftCue			; if decompression is finished, branch
-		subq.w	#1,(v_plc_framepatternsleft).w		; decrease tile counter
-		bne.s	.loop					; if still running, branch to decompress another tile
-
-		move.l	a0,(v_plc_buffer).w			; store current entry address
-		move.l	a3,(v_plc_ptrnemcode).w			; store dumping routine to use (XOR/Non-XOR)
-		move.l	d0,(v_plc_repeatcount).w		; store RLE dump counter
-		move.l	d1,(v_plc_paletteindex).w		; store RLE dump nybble
-		move.l	d2,(v_plc_previousrow).w		; store previous XOR dump
-		move.l	d5,(v_plc_dataword).w			; store lookup field
-		move.l	d6,(v_plc_shiftvalue).w			; store bit shift counter
-
-ProcessPLC_Return:
-		rts						; return
-; ===========================================================================
-
-; loc_16DC:
-ProcessPLC_ShiftCue:
-		lea	(v_plc_buffer).w,a0			; load PLC process list
-		moveq	#(v_plc_buffer_only_end-v_plc_buffer-plc_slot_size)/4-1,d0 ; set size of list
-
-; loc_16E2:
-.loop:
-		move.l	plc_slot_size(a0),(a0)+			; shift contents of PLC buffer up 6 bytes
-		dbf	d0,.loop				; repeat til done
-
-	if FixBugs
-		; The above code does not properly 'pop' the 16th PLC entry.
-		; Because of this, occupying the 16th slot will cause it to
-		; be repeatedly decompressed infinitely.
-		; Granted, this could be considered more of an optimisation
-		; than a bug: treating the 16th entry as a dummy that
-		; should never be occupied makes this code unnecessary.
-		; Still, the overhead of this code is minimal.
-		if (v_plc_buffer_only_end-v_plc_buffer-plc_slot_size)&2
-			move.w	plc_slot_size(a0),(a0)
-		endif
-		clr.l	(v_plc_buffer_only_end-plc_slot_size).w
-	endif
-
-		rts						; return
-; End of function ProcessPLC
-
-; ===========================================================================
-; ---------------------------------------------------------------------------
-; Like AddPLC, but instead of adding entries to a queue to be processed later,
-; this will decompress and transfer all entries of the given PLC ID's list
-; immediately, blocking until it is done. Does not use or affect the queue.
-; ---------------------------------------------------------------------------
-
-QuickPLC:
-		lea	(ArtLoadCues).l,a1			; load PLC list address
-		add.w	d0,d0					; double for word-based indexing
-		move.w	(a1,d0.w),d0				; load correct relative add address
-		lea	(a1,d0.w),a1				; add and load actual address of list
-		move.w	(a1)+,d1				; load size of list
-
-.loop:
-		movea.l	(a1)+,a0				; load Nemesis art address
-		moveq	#0,d0					; clear d0
-		move.w	(a1)+,d0				; load VRAM dump address
-		lsl.l	#2,d0					; get address MSB bits and send to LSB of long-word
-		lsr.w	#2,d0					; send rest back
-		ori.w	#$4000,d0				; set mode bits
-		swap	d0					; align for VDP port
-		move.l	d0,(vdp_control_port).l			; set VDP address/mode
-		bsr.w	NemDec					; decompress the entire entry
-		dbf	d1,.loop				; repeat for all entries in the list
-		rts						; return
-; End of function QuickPLC
-
 ; ===========================================================================
 ; ---------------------------------------------------------------------------
 ; Enigma Decompression Algorithm
@@ -1144,3 +683,229 @@ KosDec_ByteMap:
 	dc.b	$0F,$8F,$4F,$CF,$2F,$AF,$6F,$EF,$1F,$9F,$5F,$DF,$3F,$BF,$7F,$FF
 	endif
 ; ===========================================================================
+
+
+
+
+; ===========================================================================
+; ---------------------------------------------------------------------------
+; Subroutine to add all entries from a PLC list to the PLC queue
+;
+; Input:
+;    d0 = index of PLC list
+; ---------------------------------------------------------------------------
+
+; Update this equate if you change the UNDERLYING compression format
+; to something other than Kosinski (e.g. KosPlusDec for Kosinski+ Moduled).
+PLC_Decompressor:	equ KosDec
+
+; ---------------------------------------------------------------------------
+
+AddPLC_Direct:	; a1 = already points to the start of a PLC list (skip PLC ID system)
+		movem.l	a1-a2,-(sp)				; store register data
+		bra.s	AddPLC_ListSet				; PLC list was already set in a1
+; ---------------------------------------------------------------------------
+
+NewPLC:		; like AddPLC, but clear the PLC queue first
+		bsr.s	ClearPLC				; clear previous PLC list
+; ---------------------------------------------------------------------------
+
+AddPLC:		; load a PLC list via the regular PLC ID system
+		movem.l	a1-a2,-(sp)				; store register data
+		lea	(ArtLoadCues).l,a1			; load PLC list address
+		add.w	d0,d0					; double for word-based indexing
+		move.w	(a1,d0.w),d0				; load correct relative add address
+		lea	(a1,d0.w),a1				; add and load actual address of list
+
+AddPLC_ListSet:
+		move.w	(a1)+,d0				; load size of list
+		bmi.s	.return					; if there is no list, branch
+
+		lea	(v_plc_buffer).w,a2			; load PLC process list
+	.findspace:
+		tst.l	(a2)					; is this slot taken?
+		beq.s	.fillQueue				; if not, branch
+		addq.w	#plc_slot_size,a2			; advance to next slot
+		bra.s	.findspace				; recheck
+
+.fillQueue:
+		cmpa.l	#v_plc_buffer_only_end,a2		; is PLC queue full?
+		bhs.s	.overflow				; if yes, overflow...
+		move.l	(a1)+,(a2)+				; copy Nemesis art address
+		move.w	(a1)+,(a2)+				; copy VRAM location to dump to
+		dbf	d0,.fillQueue				; repeat for all entries
+
+	.return:
+		movem.l	(sp)+,a1-a2				; restore register data
+		rts						; return
+; ---------------------------------------------------------------------------
+
+.overflow:
+	ifdef RaiseError
+		RaiseError "PLC queue overflow"			; show a proper error message if vladikcomper's debugger is installed
+	else
+		; WARNING: This will just silently drop the new PLC request and move on like nothing happened!
+		bra.s	.return					; otherwise, just silently return...
+	endif
+; End of function AddPLC
+
+; ===========================================================================
+; ---------------------------------------------------------------------------
+; Subroutine to clear the PLC queue and all helper variables
+; ---------------------------------------------------------------------------
+
+ClearPLC:
+		lea	(v_plc_buffer).w,a2			; load PLC process list
+		moveq	#(v_plc_buffer_end-v_plc_buffer)/4-1,d1	; set size of list
+	.loop:	clr.l	(a2)+					; clear PLC process list
+		dbf	d1,.loop				; repeat until entire list is cleared
+		rts						; return
+; End of function ClearPLC
+
+; ===========================================================================
+; ---------------------------------------------------------------------------
+; Subroutine to directly load a full PLC list, blocking until done.
+; ---------------------------------------------------------------------------
+; Input:
+;    d0 = index of PLC list
+; ---------------------------------------------------------------------------
+
+QuickPLC:
+		bsr.w	NewPLC					; write PLC ID to new queue on the fly...
+; ---------------------------------------------------------------------------
+
+.loop:
+		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; set VBlank routine (palette fade is good enough)
+		bsr.w	WaitForVBlank				; execute PLC and DMA in VBlank
+		tst.l	(v_plc_buffer).w			; is more work to be done?
+		bne.s	.loop					; if yes, loop
+		tst.b	(v_plc_Busy).w				; has last entry failed to get DMA'd in time?
+		bne.s	.loop					; if yes, VBlank for one extra frame
+		rts						; return
+; End of function QuickPLC
+
+
+; ===========================================================================
+; ---------------------------------------------------------------------------
+; Subroutine to execute PLC (decompress queued entries and queue for DMA)
+; ---------------------------------------------------------------------------
+
+ExecutePLC:
+		tst.l	(v_plc_buffer).w			; does PLC queue contain any work for us?
+		beq.s	.queueEmpty				; if not, branch
+
+		movem.l	d0-a6,-(sp)				; backup all registers
+		move.w	#Art_Buffer,(v_plc_BufferPtr).w		; reset decompression buffer pointer to start
+		bsr.s	.executePLC				; execute the next PLC entry
+		movem.l	(sp)+,d0-a6				; restore backed-up registers
+
+	.queueEmpty:
+		rts						; nothing to do
+; ---------------------------------------------------------------------------
+
+.executePLC:
+		tst.b	(v_plc_Modules).w			; is multi-module decompression currently in progress?
+		bne.s	.decompressAndQueueDMA			; if yes, continue decompressing next module
+		; fresh entry...
+
+; ---------------------------------------------------------------------------
+; Process PLC queue (get next entry, prepare variables, get module count...)
+; ---------------------------------------------------------------------------
+
+.getNewPLCEntry:
+		lea	(v_plc_buffer).w,a0			; get next entry of PLC queue
+		move.l	(a0)+,d0				; get art offset
+		move.w	(a0)+,(v_plc_VRAMAddr).w		; remember start VRAM address
+		movea.l	d0,a0					; get art pointer
+
+		move.w	(a0)+,d2				; get moduled header
+		move.l	a0,(v_plc_ArtPtr).w			; remember start address of compressed data
+		move.w	d2,d3					; copy module header
+		and.w	#$F000,d2				; high nybble contains number of total modules - 1
+		rol.w	#4,d2					; move to low nybble
+		and.w	#$0FFF,d3				; get size of the last module
+		seq.b	d3					; d3 = 0 if last module size is non-zero, -1 otherwise
+		add.b	d3,d2					; reduce number of modules if the last module's size is zero
+
+		addq.b	#1,d2					; make module count 1-based
+		move.b	d2,(v_plc_Modules).w			; get number of modules to decompress
+		; begin decompressing first module...
+
+; ---------------------------------------------------------------------------
+; Decompress a single module and queue it for DMA
+; ---------------------------------------------------------------------------
+
+.decompressAndQueueDMA:
+		movea.w	(v_plc_BufferPtr).w,a1			; a1 = decompression buffer
+		move.l	(v_plc_ArtPtr).w,a0			; a0 = compressed art pointer
+
+		bsr.w	PLC_Decompressor			; decompress module to buffer using the specified decompressor
+
+	if PLC_Decompressor=KosDec ; <== DO NOT CHANGE! This special case is ONLY relevant for regular KosDec, it must NOT be used with KosPlusDec or any other format!
+		; Regular Kosinski-Moduled compression has a unique quirk not found in any other moduled compression:
+		; "[...] all modules but the last are padded out to a size which is a multiple of $10 bytes."
+		; Because of this, we need to manually adjust the compressed art pointer to account for it.
+		move.l	(v_plc_ArtPtr).w,d0			; get base compressed art offset before decompression began
+		sub.l	a0,d0					; subtract by actual end of pointer after compression
+		andi.l	#$F,d0					; default limit is a maximum of 16 KosM padding bytes
+		adda.l	d0,a0					; adjust final art pointer to account for KosM padding
+	endif
+		move.l	a0,(v_plc_ArtPtr).w			; remember compressed art pointer
+
+		movea.w	(v_plc_BufferPtr).w,a0			; a0 = source
+		move.w	a1,d3					; d3 = end of buffer
+		sub.w	a0,d3					; d3 = size of decompressed module
+		add.w	d3,(v_plc_BufferPtr).w			; adjust decompression buffer pointer
+		move.l	a0,d1					; d1 = source address
+		andi.l	#$FFFFFF,d1				; mask to 24-bit address
+		move.w	(v_plc_VRAMAddr).w,d2			; d2 = destination VRAM address
+		add.w	d3,(v_plc_VRAMAddr).w			; adjust destination VRAM address
+		lsr.w	#1,d3					; d3 = DMA transfer length (transfer size / 2)
+
+		move.w	sr,-(sp)				; remember interrupt state
+		disable_ints					; need to disable interrupts while accessing DMA queue
+		jsr	(QueueDMATransfer).l			; queue decompressed art to be DMA'd
+		move.w	(sp)+,sr				; restore previous interrupt state
+
+		subq.b	#1,(v_plc_Modules).w			; decrement number of remaining modules
+		bne.s	.return					; if this is a multi-module asset and more modules are left to do, branch
+		; all modules for this entry are completed, go to next PLC entry...
+
+; ---------------------------------------------------------------------------
+; When a single PLC entry (with all modules) has been fully decompressed
+; ---------------------------------------------------------------------------
+
+.entryCompleted:
+		; Shift the whole PLC queue 6 bytes to the left
+		lea	(v_plc_buffer).w,a0			; load PLC process list
+		moveq	#(v_plc_buffer_only_end-v_plc_buffer-plc_slot_size)/4-1,d0 ; set size of list
+	.loop:	move.l	plc_slot_size(a0),(a0)+			; shift contents of PLC buffer up 6 bytes
+		dbf	d0,.loop				; repeat until done
+
+		; Properly 'POP' last entry
+		if (v_plc_buffer_only_end-v_plc_buffer-plc_slot_size)&2
+			move.w	plc_slot_size(a0),(a0)		; pop trailing word of last entry
+		endif
+		clr.l	(v_plc_buffer_only_end-plc_slot_size+0).w ; clear art location of last entry
+		clr.w	(v_plc_buffer_only_end-plc_slot_size+4).w ; clear VRAM dump location of last entry
+
+		; Immediately execute the next PLC entry if it's small enough to fit into the buffer
+		tst.l	(v_plc_buffer).w			; are more tasks in the PLC queue?
+		beq.s	.return					; if not, branch
+		movea.l	(v_plc_buffer).w,a0			; get art location of next entry from PLC queue
+		move.w	(a0),d0					; get module header of art data
+		move.w	#Art_Buffer_End,d1			; get end location of decompression buffer
+		sub.w	(v_plc_BufferPtr).w,d1			; d1 = remaining space in buffer
+		cmp.w	d1,d0					; is remaining space in buffer big enough for the next entry?
+		bge.s	.return					; if not, branch
+		movea.w	(VDP_Command_Buffer_Slot).w,a0		; get current DMA queue length
+		cmpa.w	#VDP_Command_Buffer_Slot,a0		; is DMA queue already full?
+		bne.w	.getNewPLCEntry				; if not, immediately execute next PLC entry
+
+.return:
+		rts						; return
+; End of function ExecutePLC
+
+; ---------------------------------------------------------------------------
+; ===========================================================================
+
