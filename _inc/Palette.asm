@@ -431,13 +431,18 @@ PalFadeIn_Alt:	; start position and size are already set
 		move.w	d1,(a0)+				; make color black
 		dbf	d0,.fillBlack 				; loop until colors have been filled with black
 
-		move.w	#22-1,d4				; fade in for 22 frames (d4 must not be used elsewhere!)
+		moveq	#$0F-1,d4				; MJ: prepare maximum colour check
+		moveq	#$00,d6					; MJ: clear d6
 	.fadeMainLoop:
 		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; set VBlank routine to fade-in ($12)
 		bsr.w	WaitForVBlank				; wait for VBlank to transfer CRAM and sync screen
+		bchg	#$00,d6					; MJ: change delay counter
+		beq.s	.fadeMainLoop				; MJ: if null, delay a frame
 		bsr.s	FadeIn_FromBlack			; fade-in all affected colors from black a bit more
-		dbf	d4,.fadeMainLoop			; loop for 22 frames
-
+		subq.b	#$02,d4					; MJ: decrease colour check
+		bne.s	.fadeMainLoop				; MJ: if it has not reached null, branch
+		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; MJ: wait for V-blank again (so colours transfer)
+		bra.w	WaitForVBlank				; MJ: ''
 		rts						; return
 ; End of function PaletteFadeIn
 ; ===========================================================================
@@ -482,37 +487,32 @@ FadeIn_FromBlack:
 ; the fade duration while giving it a distinct visual style.
 
 FadeIn_AddColor:
-		move.w	(a1)+,d2				; get current target color (and advance index for next color)
-		move.w	(a0),d3					; get current active color
-		cmp.w	d2,d3					; has active color already reached its target level?
-		beq.s	.nextColor				; if yes, fade is done for this color
-
-	.addBlue:
-		move.w	d3,d1					; get current active color
-		addi.w	#$200,d1				; increase blue value by one step
-		cmp.w	d2,d1					; has blue exceeded target level?
-		bhi.s	.addGreen				; if yes, start fading in green
-		move.w	d1,(a0)+				; update active color
-		rts						; do not update green or red values until blue is done
+		move.b	(a1),d5					; MJ: load blue
+		move.w	(a1)+,d1				; MJ: load green and red
+		move.b	d1,d2					; MJ: load red
+		lsr.b	#$04,d1					; MJ: get only green
+		andi.b	#$0E,d2					; MJ: get only red
+		move.w	(a0),d3					; MJ: load current colour in buffer
+		cmp.b	d5,d4					; MJ: is it time for blue to fade?
+		bhi.s	FCI_NoBlue				; MJ: if not, branch
+		addi.w	#$0200,d3				; MJ: increase blue
 ; ---------------------------------------------------------------------------
 
-	.addGreen:
-		move.w	d3,d1					; get current active color
-		addi.w	#$020,d1				; increase green value by one step
-		cmp.w	d2,d1					; has green exceeded target level?
-		bhi.s	.addRed					; if yes, start fading in red
-		move.w	d1,(a0)+				; update active color
-		rts						; do not update red value until green is done
+FCI_NoBlue:
+		cmp.b	d1,d4					; MJ: is it time for green to fade?
+		bhi.s	FCI_NoGreen				; MJ: if not, branch
+		addi.b	#$20,d3					; MJ: increase green
 ; ---------------------------------------------------------------------------
 
-	.addRed:
-		addq.w	#$002,(a0)+				; increase red value by one step & update active color
-		rts						; return
+FCI_NoGreen:
+		cmp.b	d2,d4					; MJ: is it time for red to fade?
+		bhi.s	FCI_NoRed				; MJ: if not, branch
+		addq.b	#$02,d3					; MJ: increase red
 ; ---------------------------------------------------------------------------
 
-	.nextColor:
-		addq.w	#2,a0					; advance active palette buffer to next color
-		rts						; return
+FCI_NoRed:
+		move.w	d3,(a0)+				; MJ: save colour
+		rts						; MJ: return
 ; End of function FadeIn_AddColor
 
 
@@ -524,10 +524,14 @@ FadeIn_AddColor:
 PaletteFadeOut:
 		move.w	#$003F,(v_pfade_start).w		; set start position = 0; affect all $40 palette colors
 
-		move.w	#22-1,d4				; fade in for 22 frames (d4 must not be used elsewhere!)
+		
+		moveq	#$08-1,d4				; MJ: set repeat times
+		moveq	#$00,d6					; MJ: clear d6
 	.fadeMainLoop:
 		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; set VBlank routine to fade-in ($12)
 		bsr.w	WaitForVBlank				; wait for VBlank to transfer CRAM and sync screen
+		bchg	#$00,d6					; MJ: change delay counter
+		beq.s	.fadeMainLoop				; MJ: if null, delay a frame
 		bsr.s	FadeOut_ToBlack				; fade-out all affected colors to black a bit more
 		dbf	d4,.fadeMainLoop			; loop for 22 frames
 
@@ -560,36 +564,30 @@ FadeOut_ToBlack:
 ; ===========================================================================
 
 FadeOut_DecColor:
-		move.w	(a0),d2					; get current active color
-		beq.s	.nextColor				; if it's already fully black ($000), fade-out is done for this color
-
-	.decRed:
-		move.w	d2,d1					; get current active color again
-		andi.w	#$00E,d1				; only look at red channel
-		beq.s	.decGreen				; if red channel is already at 0, start fading out green
-		subq.w	#$002,(a0)+				; decrease red value
-		rts						; do not update green or blues values until blue is done
+		move.w	(a0),d5					; MJ: load colour
+		move.w	d5,d1					; MJ: copy to d1
+		move.b	d1,d2					; MJ: load green and red
+		move.b	d1,d3					; MJ: load red
+		andi.w	#$0E00,d1				; MJ: get only blue
+		beq.s	FCO_NoBlue				; MJ: if blue is finished, branch
+		subi.w	#$0200,d5				; MJ: decrease blue
 ; ---------------------------------------------------------------------------
 
-	.decGreen:
-		move.w	d2,d1					; get current active color again
-		andi.w	#$0E0,d1				; only look at green channel
-		beq.s	.decBlue				; if green channel is already at 0, start fading out blue
-		subi.w	#$020,(a0)+				; decrease green value
-		rts						; do not update blue value until green is done
+FCO_NoBlue:
+		andi.w	#$00E0,d2				; MJ: get only green (needs to be word)
+		beq.s	FCO_NoGreen				; MJ: if green is finished, branch
+		subi.b	#$20,d5					; MJ: decrease green
 ; ---------------------------------------------------------------------------
 
-	.decBlue:
-		move.w	d2,d1					; get current active color again
-		andi.w	#$E00,d1				; only look at blue channel
-		beq.s	.nextColor				; if blue channel is already at 0, exit
-		subi.w	#$200,(a0)+				; decrease blue value
-		rts						; return
+FCO_NoGreen:
+		andi.b	#$0E,d3					; MJ: get only red
+		beq.s	FCO_NoRed				; MJ: if red is finished, branch
+		subq.b	#$02,d5					; MJ: decrease red
 ; ---------------------------------------------------------------------------
 
-	.nextColor:
-		addq.w	#2,a0					; advance active palette buffer to next color
-		rts						; return
+FCO_NoRed:
+		move.w	d5,(a0)+				; MJ: save new colour
+		rts
 ; End of function FadeOut_DecColor
 
 
@@ -613,12 +611,18 @@ PalWhiteIn_Alt:	; start position and size are already set
 		move.w	d1,(a0)+				; make color white
 		dbf	d0,.fillWhite				; fill palette with white
 
-		move.w	#22-1,d4				; fade in for 22 frames (d4 must not be used elsewhere!)
+		moveq	#$0F-1,d4				; MJ: prepare maximum colour check
+		moveq	#$00,d6					; MJ: clear d6
 	.fadeMainLoop:
 		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; set VBlank routine to fade-in ($12)
 		bsr.w	WaitForVBlank				; wait for VBlank to transfer CRAM and sync screen
+		bchg	#$00,d6					; MJ: change delay counter
+		beq.s	.fadeMainLoop				; MJ: if null, delay a frame
 		bsr.s	WhiteIn_FromWhite			; fade-in all affected colors from white a bit more
-		dbf	d4,.fadeMainLoop			; loop for 22 frames
+		subq.b	#$02,d4					; MJ: decrease colour check
+		bne.s	.fadeMainLoop				; MJ: if it has not reached null, branch
+		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; MJ: wait for V-blank again (so colours transfer)
+		bsr.w	WaitForVBlank				; MJ: ''
 
 		rts						; return
 ; End of function PaletteWhiteIn
@@ -657,39 +661,32 @@ WhiteIn_FromWhite:
 ; ===========================================================================
 
 WhiteIn_DecColor:
-		move.w	(a1)+,d2				; get current target color (and advance index for next color)
-		move.w	(a0),d3					; get current active color
-		cmp.w	d2,d3					; has active color already reached its target level?
-		beq.s	.nextColor				; if yes, fade is done for this color
-
-	.decBlue:
-		move.w	d3,d1					; get current active color
-		subi.w	#$200,d1				; decrease blue value by one step
-		blo.s	.decGreen				; was blue value already at 0? if yes, start fading in green
-		cmp.w	d2,d1					; has blue value exceeded target level?
-		blo.s	.decGreen				; if yes, start fading in green
-		move.w	d1,(a0)+				; update active color
-		rts						; do not update green or red value until blue is done
+		move.b	(a1),d5					; MJ: load blue
+		move.w	(a1)+,d1				; MJ: load green and red
+		move.b	d1,d2					; MJ: load red
+		lsr.b	#$04,d1					; MJ: get only green
+		andi.b	#$0E,d2					; MJ: get only red
+		move.w	(a0),d3					; MJ: load current colour in buffer
+		cmp.b	d5,d4					; MJ: is it time for blue to fade?
+		bls.s	FWI_NoBlue				; MJ: if not, branch
+		subi.w	#$0200,d3				; MJ: decrease blue
 ; ---------------------------------------------------------------------------
 
-	.decGreen:
-		move.w	d3,d1					; get current active color
-		subi.w	#$020,d1				; decrease green value by one step
-		blo.s	.decRed					; was green value already at 0? if yes, start fading in red
-		cmp.w	d2,d1					; has green value exceeded target level?
-		blo.s	.decRed					; if yes, start fading in red
-		move.w	d1,(a0)+				; update active color
-		rts						; do not update red value until green is done
+FWI_NoBlue:
+		cmp.b	d1,d4					; MJ: is it time for green to fade?
+		bls.s	FWI_NoGreen				; MJ: if not, branch
+		subi.b	#$20,d3					; MJ: decrease green
 ; ---------------------------------------------------------------------------
 
-	.decRed:
-		subq.w	#$002,(a0)+				; decrease red value by one step & update active color
-		rts						; return
+FWI_NoGreen:
+		cmp.b	d2,d4					; MJ: is it time for red to fade?
+		bls.s	FWI_NoRed				; MJ: if not, branch
+		subq.b	#$02,d3					; MJ: decrease red
 ; ---------------------------------------------------------------------------
 
-	.nextColor:
-		addq.w	#2,a0					; advance active palette buffer to next color
-		rts						; return
+FWI_NoRed:
+		move.w	d3,(a0)+				; MJ: save colour
+		rts						; MJ: return
 ; End of function WhiteIn_DecColor
 
 
@@ -701,10 +698,13 @@ WhiteIn_DecColor:
 PaletteWhiteOut:
 		move.w	#$003F,(v_pfade_start).w		; set start position = 0; affect all $40 palette colors
 
-		move.w	#22-1,d4				; fade in for 22 frames (d4 must not be used elsewhere!)
+		moveq	#$08-1,d4				; MJ: set repeat times
+		moveq	#$00,d6					; MJ: clear d6
 	.fadeMainLoop:
 		move.b	#id_VBlank_PaletteFade,(v_vblank_routine).w ; set VBlank routine to fade-in ($12)
 		bsr.w	WaitForVBlank				; wait for VBlank to transfer CRAM and sync screen
+		bchg	#$00,d6					; MJ: change delay counter
+		beq.s	.fadeMainLoop				; MJ: if null, delay a frame
 		bsr.s	WhiteOut_ToWhite			; fade-out all affected colors to white bit more
 		dbf	d4,.fadeMainLoop			; loop for 22 frames
 
@@ -737,40 +737,33 @@ WhiteOut_ToWhite:
 ; ===========================================================================
 
 WhiteOut_AddColor:
-		move.w	(a0),d2					; get current active color
-		cmpi.w	#cWhite,d2				; is color already at fully white? ($EEE)
-		beq.s	.nextColor				; if yes, fade-out is done for this color
-
-	.addRed:
-		move.w	d2,d1					; get current active color again
-		andi.w	#$00E,d1				; only look at red channel
-		cmpi.w	#cRed,d1				; is channel already at fully red? ($00E)
-		beq.s	.addGreen				; if yes, start fading out green
-		addq.w	#$002,(a0)+				; increase red value
-		rts						; do not update green or blues values until blue is done
+		move.w	(a0),d5					; MJ: load colour
+		move.w	d5,d1					; MJ: copy to d1
+		move.b	d1,d2					; MJ: load green and red
+		move.b	d1,d3					; MJ: load red
+		andi.w	#$0E00,d1				; MJ: get only blue
+		cmpi.w	#$0E00,d1
+		beq.s	FWO_NoBlue				; MJ: if blue is finished, branch
+		addi.w	#$0200,d5				; MJ: increase blue
 ; ---------------------------------------------------------------------------
 
-	.addGreen:
-		move.w	d2,d1					; get current active color again
-		andi.w	#$0E0,d1				; only look at green channel
-		cmpi.w	#cGreen,d1				; is channel already at fully green? ($0E0)
-		beq.s	.addBlue				; if yes, start fading out blue
-		addi.w	#$020,(a0)+				; increase green value
-		rts						; do not update blue value until green is done
+FWO_NoBlue:
+		andi.w	#$00E0,d2				; MJ: get only green (needs to be word)
+		cmpi.w	#$00E0,d2
+		beq.s	FWO_NoGreen				; MJ: if green is finished, branch
+		addi.b	#$20,d5					; MJ: increase green
 ; ---------------------------------------------------------------------------
 
-	.addBlue:
-		move.w	d2,d1					; get current active color again
-		andi.w	#$E00,d1				; only look at blue channel
-		cmpi.w	#cBlue,d1				; is channel already at fully blue? ($E00)
-		beq.s	.nextColor				; if yes, exit
-		addi.w	#$200,(a0)+				; increase blue value
-		rts						; return
+FWO_NoGreen:
+		andi.b	#$0E,d3					; MJ: get only red
+		cmpi.b	#$0E,d3
+		beq.s	FWO_NoRed				; MJ: if red is finished, branch
+		addq.b	#$02,d5					; MJ: increase red
 ; ---------------------------------------------------------------------------
 
-	.nextColor:
-		addq.w	#2,a0					; advance active palette buffer to next color
-		rts						; return
+FWO_NoRed:
+		move.w	d5,(a0)+				; MJ: save new colour
+		rts
 ; End of function WhiteOut_AddColor
 
 ; ===========================================================================
