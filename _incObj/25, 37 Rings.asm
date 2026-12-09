@@ -168,47 +168,57 @@ Ring_Delete:	; Routine 8
 		bra.w	DeleteObject				; delete this ring
 
 
-; ===========================================================================
 ; ---------------------------------------------------------------------------
-; Subroutine to add 1 ring, update ring HUD, and maybe add an extra life
+; Subroutine to add rings (1 or custom amount) to ring counter, set flag
+; to update ring HUD, and award an extra life for each multiple of 100 rings.
 ; ---------------------------------------------------------------------------
 
 CollectRing:
-	if FixBugs
-		; There isn't any limit to how many rings the player can
-		; collect, which bugs out the ring counter at 999+ rings.
-		; Sonic 2 and 3K would add a cap to stop this.
-		moveq	#1,d0					; add 1 to rings
-		add.w	(v_rings).w,d0				; get previous ring count
-		cmpi.w	#999,d0					; does the player have 999 rings now?
-		blo.s	.belowmax				; if not, branch
-		move.w	#999,d0					; cap at 999 rings
-.belowmax:	move.w	d0,(v_rings).w				; set new ring count
-	else
-		addq.w	#1,(v_rings).w				; add 1 to rings
-	endif
-		ori.b	#1,(f_ringcount).w			; update the rings counter
+		moveq	#1,d0				; add 1 to rings
+; ---------------------------------------------------------------------------
 
-		move.w	#sfx_Ring,d0				; play ring sound
+AddRings:	; d0 = custom number of rings to add
+		add.w	(v_rings).w,d0			; add current rings to number of additional rings
+		cmpi.w	#999,d0				; would new result overflow the 999 limit of the counter?
+		bls.s	.noOverflow			; if not, branch
+		move.w	#999,d0				; otherwise, cap ring counter to 999
+.noOverflow:	move.w	d0,(v_rings).w			; write result as new rings amount
+		ori.b	#1,(f_ringcount).w		; set flag to refresh rings counter in HUD_Update
 
-		cmpi.w	#100,(v_rings).w			; do you have 100 or more rings?
-		blo.s	.playSound				; if not, branch
-		bset	#1,(v_lifecount).w			; set "extra life for 100 rings" flag
-		beq.s	.extraLife				; if it wasn't set before, award an extra life
-		cmpi.w	#200,(v_rings).w			; do you have 200 or more rings?
-		blo.s	.playSound				; if not, branch
-		bset	#2,(v_lifecount).w			; set "extra life for 200 rings" flag
-		bne.s	.playSound				; if it was already set, do not award another extra life
+		move.l	d0,-(sp)			; backup d0 (long because mulu affects both words)
+		moveq	#1,d0				; set initial extra lives check value
+		add.b	(v_lifecount).w,d0		; add remembered value of collected extra lives
+		mulu.w	#100,d0				; multiply required ring value by 100 rings
+		cmp.l	(sp)+,d0			; do you have at least n*100 rings now?
+		bls.s	.extraLifeFromRings		; if yes, award extra life
 
-	.extraLife:
-		addq.b	#1,(v_lives).w				; add 1 to the number of lives you have
-		addq.b	#1,(f_lifecount).w			; update the lives counter
+.playRingSfx:
+		move.w	#sfx_Ring,d0			; set ring sound
+		jmp	(QueueSound2).l			; play it
+; ---------------------------------------------------------------------------
 
-		move.w	#bgm_ExtraLife,d0			; play extra life music
+.extraLifeFromRings:
+		addq.b	#1,(v_lifecount).w		; remember extra life for this multiple of 100 rings was awarded
+		; continue to ExtraLife...
 
-	.playSound:
-		jmp	(QueueSound2).l				; play selected sound
-; End of function CollectRing
+; ---------------------------------------------------------------------------
+; Subroutine to add extra lives (1 or custom amount).
+; ---------------------------------------------------------------------------
+
+ExtraLife:
+		moveq	#1,d0				; add 1 to the number of lives you have
+; ---------------------------------------------------------------------------
+
+AddLives:	; d0 = custom number of extra lives to add
+		add.b	(v_lives).w,d0			; add current lives to number of additional lives
+		cmpi.b	#99,d0				; would new result overflow the 99 limit of the counter?
+		bls.s	.noOverflow			; if not, branch
+		moveq	#99,d0				; otherwise, cap lives counter to 99
+.noOverflow:	move.b	d0,(v_lives).w			; write result as new extra lives amount
+		ori.b	#1,(f_lifecount).w		; set flag to refresh lives counter in HUD_Update
+		move.w	#bgm_ExtraLife,d0		; set extra life music
+		jmp	(QueueSound1).l			; play it
+; End of functions CollectRing and ExtraLife
 
 
 ; ===========================================================================
