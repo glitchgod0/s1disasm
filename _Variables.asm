@@ -116,11 +116,18 @@ v_snddriver_ram:	SMPS_RAM				; sound driver state
 
 v_gamemode:		ds.b	1				; game mode (00=Sega; 04=Title; 08=Demo; 0C=Level; 10=SS; 14=Cont; 18=End; 1C=Credit; +8C=PreLevel)
 			ds.b	1				; unused
-v_jpadhold2:		ds.b	1				; joypad input - held, duplicate
-v_jpadpress2:		ds.b	1				; joypad input - pressed, duplicate
-v_jpadhold1:		ds.b	1				; joypad input - held
-v_jpadpress1:		ds.b	1				; joypad input - pressed
-			ds.b	6				; unused
+v_jpadhold2:		ds.b	1		; joypad input - held (Sonic controls, can be overridden)
+v_jpadpress2:		ds.b	1		; joypad input - pressed (Sonic controls, can be overridden)
+
+v_jpadhold1:		ds.b	1		; joypad input - P1 held
+v_jpadpress1:		ds.b	1		; joypad input - P1 pressed
+v_jpadhold_6btn:	ds.b	1		; joypad input - P1 held (6-button controller extra inputs)
+v_jpadpress_6btn:	ds.b	1		; joypad input - P1 pressed (6-button controller extra inputs)
+
+v_jpadhold_p2:		ds.b	1		; joypad input - P2 held
+v_jpadpress_p2:		ds.b	1		; joypad input - P2 pressed
+v_jpadhold_6btn_p2:	ds.b	1		; joypad input - P2 held (6-button controller extra inputs)
+v_jpadpress_6btn_p2:	ds.b	1		; joypad input - P2 pressed (6-button controller extra inputs)
 v_vdp_buffer1:		ds.w	1				; VDP instruction buffer of register $81 (used for enabling/disabling display)
 			ds.b	6				; unused
 v_generictimer:		ds.w	1				; generic timer, decrements to 0 in VBlank (word)
