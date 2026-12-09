@@ -895,10 +895,7 @@ Tit_LoadText:
 		bsr.w	LevelSizeLoad				; load level size (will use GHZ1's sizes)
 		bsr.w	DeformLayers				; initialize background deformation before fade-in (redundant here)
 
-		lea	(v_16x16).w,a1				; set target buffer for blocks mappings
-		lea	(Blk16_GHZ).l,a0			; load GHZ 16x16 blocks mappings
-		move.w	#ArtTile_Level,d0			; set to target VRAM address $0000
-		bsr.w	EniDec					; decompress Enigma-compressed blocks mappings to buffer
+		move.l	#Blk16_GHZ,(v_rom_blocks).w		; set Blk16 pointer to use GHZ blocks
 
 		lea	(Blk256_GHZ).l,a0			; load GHZ 256x256 mappings
 		lea	(v_256x256).l,a1			; set target buffer for chunks mappings
@@ -3676,7 +3673,7 @@ Nem_Squirrel:	binclude	"artnem/Animal Squirrel.nem"
 ; ---------------------------------------------------------------------------
 ; Compressed graphics - primary patterns and block mappings
 ; ---------------------------------------------------------------------------
-Blk16_GHZ:	binclude	"map16/GHZ.eni"
+Blk16_GHZ:	binclude	"map16/GHZ.unc"
 		even
 Nem_GHZ_1st:	binclude	"artnem/8x8 - GHZ1.nem" ; GHZ primary patterns
 		even
@@ -3685,14 +3682,14 @@ Nem_GHZ_2nd:	binclude	"artnem/8x8 - GHZ2.nem" ; GHZ secondary patterns
 Blk256_GHZ:	binclude	"map256/GHZ.kos"
 		even
 
-Blk16_LZ:	binclude	"map16/LZ.eni"
+Blk16_LZ:	binclude	"map16/LZ.unc"
 		even
 Nem_LZ:		binclude	"artnem/8x8 - LZ.nem" ; LZ primary patterns
 		even
 Blk256_LZ:	binclude	"map256/LZ.kos"
 		even
 
-Blk16_MZ:	binclude	"map16/MZ.eni"
+Blk16_MZ:	binclude	"map16/MZ.unc"
 		even
 Nem_MZ:		binclude	"artnem/8x8 - MZ.nem" ; MZ primary patterns
 		even
@@ -3705,21 +3702,21 @@ Blk256_MZ:
 		even
 	endif
 
-Blk16_SLZ:	binclude	"map16/SLZ.eni"
+Blk16_SLZ:	binclude	"map16/SLZ.unc"
 		even
 Nem_SLZ:	binclude	"artnem/8x8 - SLZ.nem" ; SLZ primary patterns
 		even
 Blk256_SLZ:	binclude	"map256/SLZ.kos"
 		even
 
-Blk16_SYZ:	binclude	"map16/SYZ.eni"
+Blk16_SYZ:	binclude	"map16/SYZ.unc"
 		even
 Nem_SYZ:	binclude	"artnem/8x8 - SYZ.nem" ; SYZ primary patterns
 		even
 Blk256_SYZ:	binclude	"map256/SYZ.kos"
 		even
 
-Blk16_SBZ:	binclude	"map16/SBZ.eni"
+Blk16_SBZ:	binclude	"map16/SBZ.unc"
 		even
 Nem_SBZ:	binclude	"artnem/8x8 - SBZ.nem" ; SBZ primary patterns
 		even
